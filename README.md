@@ -1,7 +1,8 @@
 # ci-tools
 
-Shared CI building blocks: two composite actions, `sbom-scan` (an SBOM and a vulnerability gate)
-and `sbom-store` (put-once storage of what was scanned), whose scripts also run locally.
+Shared CI building blocks: three composite actions, `sbom-scan` (an SBOM and a vulnerability gate),
+`sbom-store` (put-once storage of what was scanned) and `check-deadlines` (a weekly Slack post of
+the issues whose dates are due), whose scripts also run locally.
 
 ## Quick start
 
@@ -135,6 +136,62 @@ report, the SBOMs of what was scanned, and where each image runs:
 
 Bucket contract: [`docs/storage.md`](docs/storage.md). `missing`, `get`, `put`, exit codes: [`docs/sbom-store.md`](docs/sbom-store.md).
 
+## check-deadlines
+
+Lists the repository's open issues whose `Target date` issue field is past or within `days` days,
+and those whose `Start date` is reached with no assignee, in the job summary, and posts them to a
+Slack channel with `chat.postMessage`; a quiet week posts a one-line "nothing due". Each issue
+mentions its assignees, or the `slack-fallback` logins when it has none. The job's `GITHUB_TOKEN`
+reads the issues and needs only `issues: read`.
+
+```yaml
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  issues: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    environment: slack-notify
+    steps:
+      - uses: Arkiv-Network/ci-tools/check-deadlines@<commit sha>
+        with:
+          slack-channel: "#team-alerts"
+          slack-token: ${{ secrets.SLACK_BOT_TOKEN }}
+          slack-users: ${{ vars.SLACK_USER_MAP }}
+          slack-fallback: alice bob
+```
+
+The `slack-notify` GitHub Environment, restricted to `main`, holds the bot token, so a branch
+cannot post with it. `SLACK_USER_MAP` is an Actions variable, organization or repository, of
+`login=SlackMemberID` lines; a login missing from it is printed as plain text, without a
+notification. `dry-run: "true"` reports in the job summary only, which proves on a pull request
+that the token reads the fields.
+
+| input | default | meaning |
+|---|---|---|
+| `days` | `14` | how many days ahead a `Target date` counts as due |
+| `slack-channel` | `` | the channel to post to, by name or ID; empty = no post |
+| `slack-token` | `` | the bot token the post runs as; needed when `slack-channel` is set |
+| `slack-users` | `` | `login=SlackMemberID` per line; logins match case-insensitively |
+| `slack-fallback` | `` | logins, separated by spaces or commas, mentioned on an issue without assignees |
+| `dry-run` | `false` | `true` = job summary only, never post |
+| `target-field` | `Target date` | the date field read as done-by |
+| `start-field` | `Start date` | the date field read as not-before |
+| `priority-field` | `Priority` | the single-select field shown as the priority |
+| `token` | `${{ github.token }}` | the token the issues are read with |
+
+| output | meaning |
+|---|---|
+| `due` | issues listed |
+| `overdue` | issues listed whose `Target date` is past |
+
+Selection, message format and exit codes: [`docs/check-deadlines.md`](docs/check-deadlines.md).
+
 ## Running locally
 
 ```sh
@@ -142,6 +199,7 @@ mise install
 mise exec -- bin/sbom-scan [--out DIR] [--fail-on SEV] [--ignore FILE]… [--no-fail] SOURCE…
 mise exec -- bin/sbom-store missing <LINES
 mise exec -- bin/sbom-store get --out DIR <LINES
+mise exec -- bin/check-deadlines --repo OWNER/REPO --dry-run
 mise exec -- bash bin/tests/<name>.test.sh
 ```
 

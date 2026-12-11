@@ -1,0 +1,141 @@
+{
+ "data": {
+  "repository": {
+   "issues": {
+    "pageInfo": {
+     "hasNextPage": false,
+     "endCursor": null
+    },
+    "nodes": [
+     {
+      "number": 6,
+      "title": "Started and assigned",
+      "url": "https://github.com/example-org/my-app/issues/6",
+      "assignees": {
+       "nodes": [
+        {
+         "login": "carol"
+        }
+       ]
+      },
+      "issueFieldValues": {
+       "nodes": [
+        {
+         "value": "2027-03-01",
+         "field": {
+          "name": "Start date"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 7,
+      "title": "Not started yet",
+      "url": "https://github.com/example-org/my-app/issues/7",
+      "assignees": {
+       "nodes": []
+      },
+      "issueFieldValues": {
+       "nodes": [
+        {
+         "value": "2027-03-11",
+         "field": {
+          "name": "Start date"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 8,
+      "title": "Both dates",
+      "url": "https://github.com/example-org/my-app/issues/8",
+      "assignees": {
+       "nodes": []
+      },
+      "issueFieldValues": {
+       "nodes": [
+        {
+         "value": "2027-03-20",
+         "field": {
+          "name": "Target date"
+         }
+        },
+        {
+         "value": "2027-03-05",
+         "field": {
+          "name": "Start date"
+         }
+        },
+        {
+         "name": "Low",
+         "field": {
+          "name": "Priority"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 9,
+      "title": "Unmapped assignee",
+      "url": "https://github.com/example-org/my-app/issues/9",
+      "assignees": {
+       "nodes": [
+        {
+         "login": "carol"
+        }
+       ]
+      },
+      "issueFieldValues": {
+       "nodes": [
+        {
+         "name": "M",
+         "field": {
+          "name": "Size"
+         }
+        },
+        {
+         "value": "2027-03-12",
+         "field": {
+          "name": "Target date"
+         }
+        },
+        {
+         "name": "Medium",
+         "field": {
+          "name": "Priority"
+         }
+        },
+        {}
+       ]
+      }
+     },
+     {
+      "number": 10,
+      "title": "No dates",
+      "url": "https://github.com/example-org/my-app/issues/10",
+      "assignees": {
+       "nodes": [
+        {
+         "login": "alice"
+        }
+       ]
+      },
+      "issueFieldValues": {
+       "nodes": [
+        {
+         "name": "High",
+         "field": {
+          "name": "Priority"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  }
+ }
+}

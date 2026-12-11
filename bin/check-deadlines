@@ -1,0 +1,291 @@
+#!/usr/bin/env python3
+"""check-deadlines — list a repository's open issues whose date fields are due, and post them to Slack.
+
+    bin/check-deadlines [--repo OWNER/REPO] [--days N] [--target-field NAME] [--start-field NAME]
+                        [--priority-field NAME] [--slack-channel CHANNEL] [--slack-users MAP]
+                        [--slack-fallback LOGINS] [--today YYYY-MM-DD] [--dry-run]
+
+Reads the open issues of --repo (default $GITHUB_REPOSITORY) with `gh api graphql`, which takes its
+token from GH_TOKEN, and selects those whose --target-field date (default `Target date`) is past or
+within --days days (default 14), and those whose --start-field date (default `Start date`) is
+reached and that have no assignee. An issue matching both is one row with both dates. Rows sort by
+their earliest selected date. Today is the UTC date, or --today.
+
+The Markdown report goes to stdout, and is appended to $GITHUB_STEP_SUMMARY when that is set; the
+outputs `due` (rows) and `overdue` (rows with a past target date) are appended to $GITHUB_OUTPUT
+when that is set.
+
+Unless --dry-run is given or --slack-channel is empty, the report is posted to that channel with one
+chat.postMessage, using SLACK_BOT_TOKEN; the token reaches curl as a config on a pipe, never argv.
+Each row mentions its assignees, or the --slack-fallback logins (separated by spaces or commas) when
+it has none. --slack-users maps logins to Slack member IDs: `login=ID` entries separated by newlines
+or spaces, logins matched case-insensitively; an unmapped login is printed as plain text.
+
+Exit 0 = reported (and posted, when asked), 1 = the GitHub read or the Slack post failed, 2 = usage
+(including a missing SLACK_BOT_TOKEN when posting). Needs gh on PATH, and curl to post.
+"""
+
+import argparse
+import datetime
+import json
+import os
+import re
+import subprocess
+import sys
+
+SLACK_API = "https://slack.com/api/chat.postMessage"
+QUERY = """
+query($owner: String!, $name: String!, $cursor: String) {
+  repository(owner: $owner, name: $name) {
+    issues(states: OPEN, first: 100, after: $cursor) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        number title url
+        assignees(first: 20) { nodes { login } }
+        issueFieldValues(first: 20) {
+          nodes {
+            ... on IssueFieldDateValue { value field { ... on IssueFieldDate { name } } }
+            ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+class Failure(Exception):
+    pass
+
+
+def fetch_issues(owner, name):
+    issues, cursor = [], None
+    while True:
+        cmd = ["gh", "api", "graphql", "-f", f"query={QUERY}", "-f", f"owner={owner}", "-f", f"name={name}"]
+        if cursor:
+            cmd += ["-f", f"cursor={cursor}"]
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True)
+        except OSError as e:
+            raise Failure(f"cannot run gh: {e}")
+        if proc.returncode != 0:
+            raise Failure(f"gh api graphql exited {proc.returncode}: {proc.stderr.strip()}")
+        try:
+            data = json.loads(proc.stdout)
+        except ValueError as e:
+            raise Failure(f"gh api graphql returned no JSON: {e}")
+        if data.get("errors"):
+            raise Failure("GraphQL errors: " + "; ".join(e.get("message", str(e)) for e in data["errors"]))
+        repo = (data.get("data") or {}).get("repository")
+        if not repo:
+            raise Failure(f"repository {owner}/{name} not found")
+        page = repo["issues"]
+        issues += page["nodes"]
+        if not page["pageInfo"]["hasNextPage"]:
+            return issues
+        cursor = page["pageInfo"]["endCursor"]
+
+
+def field_values(issue):
+    """Map field name → value: a date for a date field, the option name for a single select."""
+    out = {}
+    for v in (issue.get("issueFieldValues") or {}).get("nodes") or []:
+        field = (v or {}).get("field") or {}
+        if "name" not in field:
+            continue
+        if "value" in v:
+            out[field["name"]] = v["value"]
+        elif "name" in v:
+            out[field["name"]] = v["name"]
+    return out
+
+
+def parse_date(text):
+    return datetime.date.fromisoformat(text[:10])
+
+
+def select(issues, args, today):
+    end = today + datetime.timedelta(days=args.days)
+    rows = []
+    for issue in issues:
+        values = field_values(issue)
+        assignees = [a["login"] for a in (issue.get("assignees") or {}).get("nodes") or []]
+        dates = []
+        if values.get(args.target_field):
+            target = parse_date(values[args.target_field])
+            if target <= end:
+                dates.append(("Target", target))
+        if values.get(args.start_field) and not assignees:
+            start = parse_date(values[args.start_field])
+            if start <= today:
+                dates.append(("Start", start))
+        if not dates:
+            continue
+        dates.sort(key=lambda d: d[1])
+        rows.append({
+            "number": issue["number"],
+            "title": issue["title"],
+            "url": issue["url"],
+            "assignees": assignees,
+            "priority": values.get(args.priority_field),
+            "dates": [(kind, d, (d - today).days) for kind, d in dates],
+        })
+    rows.sort(key=lambda r: (r["dates"][0][1], r["number"]))
+    return rows
+
+
+def overdue(rows):
+    return sum(any(kind == "Target" and left < 0 for kind, _, left in r["dates"]) for r in rows)
+
+
+def markdown(rows, repo, days):
+    short = repo.split("/", 1)[1]
+    lines = [f"## Deadlines — {repo}", ""]
+    if not rows:
+        return "\n".join(lines + [f"Nothing due in the next {days} days.", ""])
+    lines += [
+        "| Date | Days left | Kind | Issue | Title | Priority | Assignees |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for r in rows:
+        kinds, dates, left = (", ".join(str(v) for v in col) for col in zip(*r["dates"]))
+        title = r["title"].replace("<", "&lt;").replace(">", "&gt;").replace("|", "\\|")
+        lines.append(
+            f"| {dates} | {left} | {kinds} | [{short}#{r['number']}]({r['url']}) | {title} "
+            f"| {r['priority'] or ''} | {', '.join(r['assignees'])} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def slack_escape(text):
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def mention(login, users):
+    member = users.get(login.lower())
+    return f"<@{member}>" if member else login
+
+
+def slack_text(rows, repo, days, users, fallback):
+    head = f"*Deadlines — {repo}*"
+    if not rows:
+        return f"{head}: nothing due in the next {days} days."
+    short = repo.split("/", 1)[1]
+    lines = [f"{head}: {len(rows)} due within {days} days, {overdue(rows)} overdue"]
+    for r in rows:
+        parts = []
+        for kind, d, left in r["dates"]:
+            when = "today" if left == 0 else f"overdue {-left} d" if left < 0 else f"in {left} d"
+            parts += [f"*{d}*", when, "Target" if kind == "Target" else "Start, unassigned"]
+        parts.append(f"<{r['url']}|{short}#{r['number']} {slack_escape(r['title'])}>")
+        if r["priority"]:
+            parts.append(slack_escape(r["priority"]))
+        who = " ".join(mention(login, users) for login in r["assignees"] or fallback)
+        if who:
+            parts.append(who)
+        lines.append("• " + " · ".join(parts))
+    return "\n".join(lines)
+
+
+def post(channel, text, token):
+    body = json.dumps({"channel": channel, "text": text, "unfurl_links": False})
+    escaped = token.replace("\\", "\\\\").replace('"', '\\"')
+    config = f'header = "Authorization: Bearer {escaped}"\n'.encode()
+    r, w = os.pipe()
+    try:
+        os.write(w, config)
+        os.close(w)
+        w = None
+        proc = subprocess.run(
+            ["curl", "-sS", "-X", "POST", "-H", "Content-Type: application/json; charset=utf-8",
+             "--data-binary", "@-", "-w", "\n%{http_code}", "-K", f"/dev/fd/{r}", SLACK_API],
+            input=body, capture_output=True, text=True, pass_fds=(r,),
+        )
+    except OSError as e:
+        raise Failure(f"cannot run curl: {e}")
+    finally:
+        os.close(r)
+        if w is not None:
+            os.close(w)
+    if proc.returncode != 0:
+        raise Failure(f"curl exited {proc.returncode}: {proc.stderr.strip()}")
+    response, _, code = proc.stdout.rpartition("\n")
+    try:
+        reply = json.loads(response)
+    except ValueError:
+        reply = {}
+    if code != "200" or reply.get("ok") is not True:
+        raise Failure(f"Slack chat.postMessage failed: HTTP {code}, error {reply.get('error', 'unknown')}")
+
+
+def append(var, text):
+    path = os.environ.get(var)
+    if path:
+        with open(path, "a") as fh:
+            fh.write(text)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Report issues whose date fields are due, and post them to Slack.")
+    parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
+    parser.add_argument("--days", type=int, default=14)
+    parser.add_argument("--target-field", default="Target date")
+    parser.add_argument("--start-field", default="Start date")
+    parser.add_argument("--priority-field", default="Priority")
+    parser.add_argument("--slack-channel", default="")
+    parser.add_argument("--slack-users", default="")
+    parser.add_argument("--slack-fallback", default="")
+    parser.add_argument("--today")
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", args.repo):
+        parser.error(f"--repo must be OWNER/REPO (or set GITHUB_REPOSITORY), got {args.repo!r}")
+    if args.days < 0:
+        parser.error("--days must not be negative")
+    try:
+        today = parse_date(args.today) if args.today else datetime.datetime.now(datetime.timezone.utc).date()
+    except ValueError:
+        parser.error(f"--today must be YYYY-MM-DD, got {args.today!r}")
+    users = {}
+    for entry in args.slack_users.split():
+        login, sep, member = entry.partition("=")
+        if not sep or not login or not member:
+            parser.error(f"--slack-users entries must be login=ID, got {entry!r}")
+        users[login.lower()] = member
+    fallback = [login for login in re.split(r"[\s,]+", args.slack_fallback) if login]
+    posting = bool(args.slack_channel) and not args.dry_run
+    token = os.environ.get("SLACK_BOT_TOKEN", "")
+    if posting and not token:
+        print("check-deadlines: SLACK_BOT_TOKEN is not set", file=sys.stderr)
+        return 2
+
+    owner, name = args.repo.split("/", 1)
+    try:
+        rows = select(fetch_issues(owner, name), args, today)
+    except Failure as e:
+        print(f"check-deadlines: {e}", file=sys.stderr)
+        return 1
+    except (KeyError, TypeError, ValueError) as e:
+        print(f"check-deadlines: unexpected GitHub response: {e!r}", file=sys.stderr)
+        return 1
+
+    md = markdown(rows, args.repo, args.days)
+    sys.stdout.write(md)
+    sys.stdout.flush()
+    append("GITHUB_STEP_SUMMARY", md)
+    append("GITHUB_OUTPUT", f"due={len(rows)}\noverdue={overdue(rows)}\n")
+
+    if posting:
+        try:
+            post(args.slack_channel, slack_text(rows, args.repo, args.days, users, fallback), token)
+        except Failure as e:
+            print(f"check-deadlines: {e}", file=sys.stderr)
+            return 1
+        print(f"check-deadlines: posted to {args.slack_channel}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

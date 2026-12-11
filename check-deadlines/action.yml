@@ -1,0 +1,69 @@
+name: check-deadlines
+description: >-
+  List the repository's open issues whose Target date is past or near, or whose Start date is
+  reached with no assignee, in the job summary, and post them to a Slack channel. Needs
+  `issues: read`.
+
+inputs:
+  days:
+    description: How many days ahead a Target date counts as due.
+    default: "14"
+  slack-channel:
+    description: The channel to post to, by name or ID; empty = no post.
+    default: ""
+  slack-token:
+    description: The Slack bot token chat.postMessage runs as; needed when slack-channel is set.
+    default: ""
+  slack-users:
+    description: GitHub login to Slack member ID, `login=ID` per line; an unmapped login is printed as plain text.
+    default: ""
+  slack-fallback:
+    description: Logins, separated by spaces or commas, mentioned on an issue without assignees.
+    default: ""
+  dry-run:
+    description: true = report in the job summary only, never post.
+    default: "false"
+  target-field:
+    description: The issue field holding the done-by date.
+    default: Target date
+  start-field:
+    description: The issue field holding the not-before date.
+    default: Start date
+  priority-field:
+    description: The single-select issue field shown as the priority.
+    default: Priority
+  token:
+    description: The token the issues are read with.
+    default: ${{ github.token }}
+
+outputs:
+  due:
+    description: Issues listed.
+    value: ${{ steps.check.outputs.due }}
+  overdue:
+    description: Issues listed whose Target date is past.
+    value: ${{ steps.check.outputs.overdue }}
+
+runs:
+  using: composite
+  steps:
+    - id: check
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        SLACK_BOT_TOKEN: ${{ inputs.slack-token }}
+        DAYS: ${{ inputs.days }}
+        SLACK_CHANNEL: ${{ inputs.slack-channel }}
+        SLACK_USERS: ${{ inputs.slack-users }}
+        SLACK_FALLBACK: ${{ inputs.slack-fallback }}
+        DRY_RUN: ${{ inputs.dry-run }}
+        TARGET_FIELD: ${{ inputs.target-field }}
+        START_FIELD: ${{ inputs.start-field }}
+        PRIORITY_FIELD: ${{ inputs.priority-field }}
+      run: |
+        # --opt=value, so a value starting with - is not read as an option.
+        args=(--days="$DAYS" --target-field="$TARGET_FIELD" --start-field="$START_FIELD"
+          --priority-field="$PRIORITY_FIELD" --slack-channel="$SLACK_CHANNEL"
+          --slack-users="$SLACK_USERS" --slack-fallback="$SLACK_FALLBACK")
+        [ "$DRY_RUN" != true ] || args+=(--dry-run)
+        "$GITHUB_ACTION_PATH/../bin/check-deadlines" "${args[@]}"

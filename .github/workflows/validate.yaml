@@ -12,6 +12,9 @@ env:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -34,6 +37,21 @@ jobs:
             mise exec -- bash "$t" </dev/null || exit 1
             echo "::endgroup::"
           done
+
+      # Self-test of check-deadlines: the job's token reads this repository's issue fields.
+      - id: deadlines
+        uses: ./check-deadlines
+        with:
+          dry-run: "true"
+
+      - name: check-deadlines read the issues and reported counts
+        env:
+          OUTCOME: ${{ steps.deadlines.outcome }}
+          DUE: ${{ steps.deadlines.outputs.due }}
+          OVERDUE: ${{ steps.deadlines.outputs.overdue }}
+        run: |
+          [ "$OUTCOME" = success ] || { echo "outcome=$OUTCOME, want success"; exit 1; }
+          [[ "$DUE" =~ ^[0-9]+$ && "$OVERDUE" =~ ^[0-9]+$ ]] || { echo "due=$DUE overdue=$OVERDUE, want counts"; exit 1; }
 
       # Self-test 1: alpine 3.14.0 carries fixable Highs and Criticals, so the gate must fail.
       - id: gate-fails
