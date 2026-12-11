@@ -9,9 +9,10 @@ commit SHA, so a change here reaches a caller only when that caller moves its pi
 | `docs/` | Reference for each action and the storage contract; the README is the usage guide and links here. |
 | `sbom-scan/` | The `sbom-scan` composite action. It only installs tools, runs `bin/sbom-scan` and uploads. |
 | `sbom-store/` | The `sbom-store` composite action. It only installs tools and runs `bin/sbom-store`. |
+| `check-deadlines/` | The `check-deadlines` composite action. It only runs `bin/check-deadlines`. |
 | `bin/` | The scripts behind the actions, runnable from a shell; `bin/tests/` holds their tests. |
 | `.mise.toml` | The pinned toolchain. Run everything through `mise exec -- <tool>`. |
-| `.github/workflows/validate.yaml` | CI, including a self-test of the action. |
+| `.github/workflows/validate.yaml` | CI, including self-tests of the actions. |
 
 ## This repository is public
 

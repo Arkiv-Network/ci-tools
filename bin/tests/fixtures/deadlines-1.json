@@ -1,0 +1,128 @@
+{
+ "data": {
+  "repository": {
+   "issues": {
+    "pageInfo": {
+     "hasNextPage": true,
+     "endCursor": "2"
+    },
+    "nodes": [
+     {
+      "number": 1,
+      "title": "Renew the signing certificate",
+      "url": "https://github.com/example-org/my-app/issues/1",
+      "assignees": {
+       "nodes": [
+        {
+         "login": "alice"
+        }
+       ]
+      },
+      "issueFieldValues": {
+       "nodes": [
+        {
+         "value": "2027-03-08",
+         "field": {
+          "name": "Target date"
+         }
+        },
+        {
+         "name": "High",
+         "field": {
+          "name": "Priority"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 2,
+      "title": "Rotate <tokens> & keys",
+      "url": "https://github.com/example-org/my-app/issues/2",
+      "assignees": {
+       "nodes": []
+      },
+      "issueFieldValues": {
+       "nodes": [
+        {
+         "value": "2027-03-15",
+         "field": {
+          "name": "Target date"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 3,
+      "title": "Move the backups",
+      "url": "https://github.com/example-org/my-app/issues/3",
+      "assignees": {
+       "nodes": [
+        {
+         "login": "Bob"
+        }
+       ]
+      },
+      "issueFieldValues": {
+       "nodes": [
+        {
+         "value": "2027-03-24",
+         "field": {
+          "name": "Target date"
+         }
+        },
+        {
+         "name": "Medium",
+         "field": {
+          "name": "Priority"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 4,
+      "title": "Outside the window",
+      "url": "https://github.com/example-org/my-app/issues/4",
+      "assignees": {
+       "nodes": [
+        {
+         "login": "alice"
+        }
+       ]
+      },
+      "issueFieldValues": {
+       "nodes": [
+        {
+         "value": "2027-03-25",
+         "field": {
+          "name": "Target date"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 5,
+      "title": "Start the migration",
+      "url": "https://github.com/example-org/my-app/issues/5",
+      "assignees": {
+       "nodes": []
+      },
+      "issueFieldValues": {
+       "nodes": [
+        {
+         "value": "2027-03-10",
+         "field": {
+          "name": "Start date"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  }
+ }
+}

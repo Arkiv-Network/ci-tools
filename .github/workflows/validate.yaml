@@ -12,6 +12,9 @@ env:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -33,6 +36,26 @@ jobs:
             echo "::group::$t"
             mise exec -- bash "$t" </dev/null || exit 1
             echo "::endgroup::"
+          done
+
+      # Self-test of check-deadlines: the API accepts the query with the job's token, and the action's
+      # wiring and outputs work.
+      - id: deadlines
+        uses: ./check-deadlines
+        with:
+          dry-run: "true"
+
+      - name: check-deadlines ran and reported counts
+        env:
+          OUTCOME: ${{ steps.deadlines.outcome }}
+          DUE: ${{ steps.deadlines.outputs.due }}
+          OVERDUE: ${{ steps.deadlines.outputs.overdue }}
+          ISSUES: ${{ steps.deadlines.outputs.issues }}
+          DATED: ${{ steps.deadlines.outputs.dated }}
+        run: |
+          [ "$OUTCOME" = success ] || { echo "outcome=$OUTCOME, want success"; exit 1; }
+          for v in "due=$DUE" "overdue=$OVERDUE" "issues=$ISSUES" "dated=$DATED"; do
+            [[ "${v#*=}" =~ ^[0-9]+$ ]] || { echo "$v, want a count"; exit 1; }
           done
 
       # Self-test 1: alpine 3.14.0 carries fixable Highs and Criticals, so the gate must fail.
