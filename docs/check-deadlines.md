@@ -22,26 +22,33 @@ overdue. The field names are inputs (`target-field`, `start-field`, `priority-fi
 
 ## Report
 
-The job summary (and stdout) gets a table with Date, Days left, Kind (`Target` or `Start`), Issue
-(`repo#N`, linked), Title, Priority and Assignees, or the line `Nothing due in the next N days.`.
-The outputs are `due`, the rows, and `overdue`, the rows whose `Target date` is past.
+The job summary (and stdout) gets a line `N open issues read, M with a date.`, then a table with
+Date, Days left, Kind (`Target` or `Start`), Issue (`repo#N`, linked), Title, Priority and
+Assignees, or the line `Nothing due in the next N days.`. The outputs are `due`, the rows;
+`overdue`, the rows whose `Target date` is past; `issues`, the open issues read; and `dated`, the
+issues with a value in the target or the start field.
 
 ## Message
 
 One `chat.postMessage` to `slack-channel` per run, in Slack `mrkdwn`, with link unfurling off. A
-week with rows posts:
+week with rows posts, for 2027-03-10:
 
 ```text
-*Deadlines — example-org/my-app*: 3 due within 14 days, 1 overdue
-• *2027-03-05* · overdue 5 d · Start, unassigned · *2027-03-20* · in 10 d · Target · <…/issues/8|my-app#8 Both dates> · Low · <@U0000000001> bob
-• *2027-03-10* · today · Start, unassigned · <…/issues/5|my-app#5 Start the migration> · <@U0000000001> bob
-• *2027-03-12* · in 2 d · Target · <…/issues/9|my-app#9 Renew the certificate> · Medium · carol
+*Deadlines — example-org/my-app*: 4 due within 14 days, 1 overdue (6 open issues, 5 dated)
+• *2027-03-05* · since 5 d · Start, unassigned · *2027-03-20* · in 10 d · Target · <https://github.com/example-org/my-app/issues/8|my-app#8 Both dates> · Low · <@U0000000001> bob
+• *2027-03-08* · overdue 2 d · Target · <https://github.com/example-org/my-app/issues/1|my-app#1 Renew the certificate> · High · <@U0000000001>
+• *2027-03-10* · today · Start, unassigned · <https://github.com/example-org/my-app/issues/5|my-app#5 Start the migration> · <@U0000000001> bob
+• *2027-03-12* · in 2 d · Target · <https://github.com/example-org/my-app/issues/9|my-app#9 Move the backups> · Medium · carol
 ```
 
-Each line carries its date or dates, each with how far off it is (`overdue N d`, `today`, `in N d`)
-and its kind, then the issue link, the Priority when set, and the mentions. `&`, `<` and `>` in a
-title are escaped. A quiet week posts `*Deadlines — example-org/my-app*: nothing due in the next 14
-days.`, so a missing post means the check did not run.
+Each line carries its date or dates, each with how far off it is and its kind, then the issue link,
+the Priority when set, and the mentions. A Target date reads `overdue N d`, `today` or `in N d`; a
+Start date reads `today` or `since N d`, never overdue, so the header's overdue count is the rows
+with a past Target date. `&`, `<` and `>` in a title are escaped. A quiet week posts
+`*Deadlines — example-org/my-app*: nothing due in the next 14 days (6 open issues, 5 dated).`
+
+The post shows the run happened, and the counts show the fields were read: `0 dated` on a
+repository that has dated issues means the field names or the token are wrong.
 
 ## Mentions
 
@@ -81,5 +88,5 @@ bin/check-deadlines --repo OWNER/REPO --slack-channel '#team-alerts' \
 | exit | meaning |
 |---|---|
 | 0 | reported, and posted when a channel was given without `--dry-run` |
-| 1 | the GitHub read failed (a `gh` error or a GraphQL `errors` response; never an empty list), or the Slack post did (a non-200 status or `ok` not `true`, Slack's `error` printed) |
+| 1 | the GitHub read failed (a `gh` error or a GraphQL `errors` response; never an empty list), or the Slack post did (curl failed or exceeded 30 s, a non-200 status, or `ok` not `true`, Slack's `error` printed) |
 | 2 | usage, including a channel without `SLACK_BOT_TOKEN` |

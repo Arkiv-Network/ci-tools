@@ -21,7 +21,7 @@ inputs:
     description: Logins, separated by spaces or commas, mentioned on an issue without assignees.
     default: ""
   dry-run:
-    description: true = report in the job summary only, never post.
+    description: true = report in the job summary only, never post; anything but true or false fails the step.
     default: "false"
   target-field:
     description: The issue field holding the done-by date.
@@ -43,6 +43,12 @@ outputs:
   overdue:
     description: Issues listed whose Target date is past.
     value: ${{ steps.check.outputs.overdue }}
+  issues:
+    description: Open issues read.
+    value: ${{ steps.check.outputs.issues }}
+  dated:
+    description: Issues read with a value in the target or the start field.
+    value: ${{ steps.check.outputs.dated }}
 
 runs:
   using: composite
@@ -65,5 +71,9 @@ runs:
         args=(--days="$DAYS" --target-field="$TARGET_FIELD" --start-field="$START_FIELD"
           --priority-field="$PRIORITY_FIELD" --slack-channel="$SLACK_CHANNEL"
           --slack-users="$SLACK_USERS" --slack-fallback="$SLACK_FALLBACK")
-        [ "$DRY_RUN" != true ] || args+=(--dry-run)
+        case "$DRY_RUN" in
+          true) args+=(--dry-run) ;;
+          false) ;;
+          *) echo "check-deadlines: dry-run must be true or false, got '$DRY_RUN'" >&2; exit 2 ;;
+        esac
         "$GITHUB_ACTION_PATH/../bin/check-deadlines" "${args[@]}"

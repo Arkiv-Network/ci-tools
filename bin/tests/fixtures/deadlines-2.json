@@ -79,7 +79,7 @@
      },
      {
       "number": 9,
-      "title": "Unmapped assignee",
+      "title": "Unmapped | assignee",
       "url": "https://github.com/example-org/my-app/issues/9",
       "assignees": {
        "nodes": [

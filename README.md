@@ -169,8 +169,8 @@ jobs:
 The `slack-notify` GitHub Environment, restricted to `main`, holds the bot token, so a branch
 cannot post with it. `SLACK_USER_MAP` is an Actions variable, organization or repository, of
 `login=SlackMemberID` lines; a login missing from it is printed as plain text, without a
-notification. `dry-run: "true"` reports in the job summary only, which proves on a pull request
-that the token reads the fields.
+notification. `dry-run: "true"` reports in the job summary only; on a pull request its `dated`
+count shows whether the token reads the fields.
 
 | input | default | meaning |
 |---|---|---|
@@ -179,7 +179,7 @@ that the token reads the fields.
 | `slack-token` | `` | the bot token the post runs as; needed when `slack-channel` is set |
 | `slack-users` | `` | `login=SlackMemberID` per line; logins match case-insensitively |
 | `slack-fallback` | `` | logins, separated by spaces or commas, mentioned on an issue without assignees |
-| `dry-run` | `false` | `true` = job summary only, never post |
+| `dry-run` | `false` | `true` = job summary only, never post; any value but `true` or `false` fails the step |
 | `target-field` | `Target date` | the date field read as done-by |
 | `start-field` | `Start date` | the date field read as not-before |
 | `priority-field` | `Priority` | the single-select field shown as the priority |
@@ -189,6 +189,8 @@ that the token reads the fields.
 |---|---|
 | `due` | issues listed |
 | `overdue` | issues listed whose `Target date` is past |
+| `issues` | open issues read |
+| `dated` | issues read with a value in `target-field` or `start-field`; `0` on a repository with dated issues means a wrong field name or token |
 
 Selection, message format and exit codes: [`docs/check-deadlines.md`](docs/check-deadlines.md).
 
